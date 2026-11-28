@@ -54,3 +54,9 @@ python3 "$SDK/edsdk.py" call doc_list_tables file_id=<id>
   3. 金额撞车时用商品规格（如 M3*8/M3*20）或店铺消歧
 - 注意：淘宝店铺名与发票开票方可能不同（代开店/集团公司开票），按金额+商品匹配并在交付说明里提醒用户核对。
 - 配对结果先以清单形式汇报（发票号 ↔ 订单截图文件 ↔ 支付截图文件 ↔ 金额），再生成文档。
+
+## 文件占用坑（2026-11-28）
+
+- 用户在腾讯文档预览打开 docx 后，文件被 editor_sdk.exe 锁定，python-docx 直接覆盖报 PermissionError，手动改名也弹「文件已在 editor_sdk.exe 中打开」。
+- 解法：调 editor_sdk 的 `get_pool_status` 找到该 file_path 对应的 file_id（确认 is_dirty=false），`close_file` 关闭实例后即可覆盖/改名。
+- 临时方案：先另存 `xxx_new.docx`，关闭实例后再 mv 替换。

@@ -32,13 +32,16 @@ def require_docx():
 PX_TO_EMU = 9525  # 96dpi 像素 → EMU
 
 
-def caption(item, kind):
+def caption(item, kind, brief=False):
+    if brief:
+        return "发票%s 实付款 ¥%s" % (item["invoice"], item["amount"])
     if kind == "order":
         return "发票%s：%s | %s | 实付款 ¥%s" % (item["invoice"], item["shop"], item["item"], item["amount"])
     if kind == "pay":
         t = item.get("pay_time", "")
         tail = ("（%s）" % t) if t else ""
-        return "发票%s：%s | %s | 微信支付 ¥%s%s" % (item["invoice"], item["shop"], item["item"], item["amount"], tail)
+        label = item.get("pay_label", "微信支付")
+        return "发票%s：%s | %s | %s ¥%s%s" % (item["invoice"], item["shop"], item["item"], label, item["amount"], tail)
     return "发票%s：%s | %s | 实付款 ¥%s" % (item["invoice"], item["shop"], item["item"], item["amount"])
 
 
@@ -72,7 +75,7 @@ def add_heading(doc, text, page_break):
     set_run_font(run, 10, bold=True)
 
 
-def add_image_table(doc, cells, iw, ih):
+def add_image_table(doc, cells, iw, ih, cap_size=8):
     """cells: [{path, caption}] 等长两行；上行图、下行图注"""
     from docx.enum.text import WD_ALIGN_PARAGRAPH
     n = len(cells)
@@ -92,7 +95,7 @@ def add_image_table(doc, cells, iw, ih):
         pc = ccap.paragraphs[0]
         pc.alignment = WD_ALIGN_PARAGRAPH.CENTER
         r = pc.add_run(cell["caption"])
-        set_run_font(r, 8)
+        set_run_font(r, cap_size)
 
 
 def build(cfg, out_path):
@@ -103,6 +106,9 @@ def build(cfg, out_path):
     kind = cfg.get("kind", "order")
     iw = int(cfg.get("image_width", 330))
     ih = int(cfg.get("image_height", 715))
+    brief = bool(cfg.get("caption_brief", False))
+    no_heading = bool(cfg.get("no_heading", False))
+    cap_size = int(cfg.get("caption_size", 8))
 
     doc = Document()
     sec = doc.sections[0]
@@ -113,20 +119,27 @@ def build(cfg, out_path):
     if mode == "separate":
         pages = chunk(cfg["items"], cfg.get("per_page", 2))
         for pi, page in enumerate(pages):
-            nos = "、".join("发票" + it["invoice"] for it in page)
-            label = "淘宝订单截图" if kind == "order" else "微信支付截图"
-            add_heading(doc, "%s（%s）" % (label, nos), page_break=pi > 0)
+            if not no_heading:
+                nos = "、".join("发票" + it["invoice"] for it in page)
+                default_label = "淘宝订单截图" if kind == "order" else "微信支付截图"
+                label = cfg.get("doc_label", default_label)
+                add_heading(doc, "%s（%s）" % (label, nos), page_break=pi > 0)
+            elif pi > 0:
+                add_heading(doc, "", page_break=True)
             cells = [{"path": it["order_image" if kind == "order" else "pay_image"],
-                      "caption": caption(it, kind)} for it in page]
-            add_image_table(doc, cells, iw, ih)
+                      "caption": caption(it, kind, brief)} for it in page]
+            add_image_table(doc, cells, iw, ih, cap_size)
     else:  # merged：每页一张发票，左订单右支付
         for pi, it in enumerate(cfg["items"]):
-            add_heading(doc, "发票%s：%s | %s | 实付款 ¥%s | 微信支付 %s" % (
-                it["invoice"], it["shop"], it["item"], it["amount"], it.get("pay_time", "")),
-                page_break=pi > 0)
+            if not no_heading:
+                add_heading(doc, "发票%s：%s | %s | 实付款 ¥%s | 微信支付 %s" % (
+                    it["invoice"], it["shop"], it["item"], it["amount"], it.get("pay_time", "")),
+                    page_break=pi > 0)
+            elif pi > 0:
+                add_heading(doc, "", page_break=True)
             cells = [{"path": it["order_image"], "caption": "淘宝订单截图"},
                      {"path": it["pay_image"], "caption": "微信支付截图"}]
-            add_image_table(doc, cells, iw, ih)
+            add_image_table(doc, cells, iw, ih, cap_size)
 
     doc.save(out_path)
     print("saved:", out_path)

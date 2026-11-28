@@ -44,6 +44,7 @@ agent_created: true
 
 - **文档组合**：两份文档（订单一份、支付一份）/ 合并为一个文档（每页同屏一张发票的订单+支付截图）。
 - **摆放方式**：每页几张截图（默认 2 张并排；也支持 1 张大图、3 张等）。
+- **信息密度**：图注是完整信息（店铺+商品+金额+支付时间）还是精简版（只留「发票N 实付款 ¥金额」）；是否要每页标题段。
 - **发票改名**：是否把发票 PDF 依次改名为 发票1~N（默认询问，改前告知命名顺序规则）。
 - **输出路径**：默认放在工作区根目录。
 
@@ -56,7 +57,8 @@ agent_created: true
    ```
    - separate 模式跑两次（kind=order 与 kind=pay，各出一份文档）；
    - merged 模式跑一次（每页一张发票，左订单右支付）；
-   - per_page/image_width/image_height 可按用户选择的摆放方式调整。
+   - per_page/image_width/image_height 可按用户选择的摆放方式调整；
+   - 版式微调参数：`no_heading: true` 去掉每页标题段；`caption_brief: true` 把图注精简为「发票N 实付款 ¥金额」；`caption_size` 调图注字号（默认 8 磅）；`doc_label` 自定义 separate 模式页标题文字；item 级 `pay_label` 自定义支付方式标注（默认「微信支付」，银行明细页/支付宝等其他支付方式务必显式标注实际方式）。
 3. 校验：回读生成的 docx，确认表格数=页数、图片已嵌入（文件体积与图片总体积相当）。
 4. （仅 WorkBuddy 环境、且需要实时预览编辑时）可改走 editor_sdk 通道，序列与坑见 [references/docx-build.md](references/docx-build.md)。结果与脚本生成一致。
 
