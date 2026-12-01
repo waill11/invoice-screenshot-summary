@@ -75,27 +75,30 @@ def add_heading(doc, text, page_break):
     set_run_font(run, 10, bold=True)
 
 
-def add_image_table(doc, cells, iw, ih, cap_size=8):
-    """cells: [{path, caption}] 等长两行；上行图、下行图注"""
+def add_image_table(doc, cells, iw, ih, cap_size=8, grid_rows=1):
+    """cells: [{path, caption}] 两行结构；grid_rows=N 时图片排 N 行（上行图、下行图注交替）"""
     from docx.enum.text import WD_ALIGN_PARAGRAPH
     n = len(cells)
-    table = doc.add_table(rows=2, cols=n)
+    rows = grid_rows * 2
+    per_row = (n + grid_rows - 1) // grid_rows
+    table = doc.add_table(rows=rows, cols=per_row)
     try:
         table.style = "Table Grid"
     except KeyError:
         pass
-    for col, cell in enumerate(cells):
-        cimg = table.rows[0].cells[col]
+    for idx, cell in enumerate(cells):
+        r, col = divmod(idx, per_row)
+        cimg = table.rows[r * 2].cells[col]
         p = cimg.paragraphs[0]
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
         run = p.add_run()
         # 原始文件嵌入，仅设置显示尺寸（EMU）
         run.add_picture(cell["path"], width=PX_TO_EMU * iw, height=PX_TO_EMU * ih)
-        ccap = table.rows[1].cells[col]
+        ccap = table.rows[r * 2 + 1].cells[col]
         pc = ccap.paragraphs[0]
         pc.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        r = pc.add_run(cell["caption"])
-        set_run_font(r, cap_size)
+        rr = pc.add_run(cell["caption"])
+        set_run_font(rr, cap_size)
 
 
 def build(cfg, out_path):
@@ -116,6 +119,8 @@ def build(cfg, out_path):
     for m in ("top_margin", "bottom_margin", "left_margin", "right_margin"):
         setattr(sec, m, Mm(12.7))                                # 0.5 inch
 
+    grid_rows = int(cfg.get("grid_rows", 1))
+
     if mode == "separate":
         pages = chunk(cfg["items"], cfg.get("per_page", 2))
         for pi, page in enumerate(pages):
@@ -128,7 +133,7 @@ def build(cfg, out_path):
                 add_heading(doc, "", page_break=True)
             cells = [{"path": it["order_image" if kind == "order" else "pay_image"],
                       "caption": caption(it, kind, brief)} for it in page]
-            add_image_table(doc, cells, iw, ih, cap_size)
+            add_image_table(doc, cells, iw, ih, cap_size, grid_rows)
     else:  # merged：每页一张发票，左订单右支付
         for pi, it in enumerate(cfg["items"]):
             if not no_heading:
